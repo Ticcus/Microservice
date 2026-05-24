@@ -1,0 +1,72 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: thesis-postgres
+    environment:
+      POSTGRES_USER: thesis_user
+      POSTGRES_PASSWORD: thesis_password
+      POSTGRES_DB: thesis_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - postgres_data:/var/lib/postgresql/data
+
+  auth-service:
+    build: ./auth-service
+    environment:
+      DATABASE_URL: postgres://thesis_user:thesis_password@postgres:5432/thesis_db
+      JWT_SECRET: thesis_dev_secret
+    depends_on:
+      - postgres
+
+  user-service:
+    build: ./user-service
+    environment:
+      DATABASE_URL: postgres://thesis_user:thesis_password@postgres:5432/thesis_db
+      JWT_SECRET: thesis_dev_secret
+    depends_on:
+      - postgres
+
+  event-service:
+    build: ./event-service
+    environment:
+      DATABASE_URL: postgres://thesis_user:thesis_password@postgres:5432/thesis_db
+      JWT_SECRET: thesis_dev_secret
+    depends_on:
+      - postgres
+
+  registration-service:
+    build: ./registration-service
+    environment:
+      DATABASE_URL: postgres://thesis_user:thesis_password@postgres:5432/thesis_db
+      JWT_SECRET: thesis_dev_secret
+    depends_on:
+      - postgres
+      - event-service
+
+  result-service:
+    build: ./result-service
+    environment:
+      DATABASE_URL: postgres://thesis_user:thesis_password@postgres:5432/thesis_db
+      JWT_SECRET: thesis_dev_secret
+      CACHE_ENABLED: ${CACHE_ENABLED:-false}
+      CACHE_TTL_MS: ${CACHE_TTL_MS:-10000}
+    depends_on:
+      - postgres
+
+  api-gateway:
+    image: nginx:1.27-alpine
+    ports:
+      - "8081:80"
+    volumes:
+      - ./api-gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - auth-service
+      - user-service
+      - event-service
+      - registration-service
+      - result-service
+
+volumes:
+  postgres_data:
